@@ -283,16 +283,30 @@ if ($method === 'GET') {
             json_response(['message' => 'Tanggal awal tidak boleh melewati tanggal akhir.'], 422);
         }
 
+        // scope=mine -> hanya data milik user login; scope=others -> driver
+        // lain; tanpa scope -> semua driver. User diambil dari token di server.
+        $grafikWhere = "p.tanggal >= ? AND p.tanggal <= ?";
+        $grafikParams = [$dariDate->format('Y-m-d'), $sampaiDate->format('Y-m-d')];
+
+        $grafikScope = $_GET['scope'] ?? '';
+        if ($grafikScope === 'mine') {
+            $grafikWhere .= " AND p.dicatat_oleh = ?";
+            $grafikParams[] = (int) $user['id'];
+        } elseif ($grafikScope === 'others') {
+            $grafikWhere .= " AND p.dicatat_oleh <> ?";
+            $grafikParams[] = (int) $user['id'];
+        }
+
         $stmt = $pdo->prepare(
             "SELECT p.jenis_bbm,
                     COALESCE(SUM(p.liter), 0) AS total_liter,
                     COALESCE(SUM(p.jumlah), 0) AS total_jumlah,
                     COUNT(*) AS total_transaksi
              FROM pemakaian_bbm p
-             WHERE p.tanggal >= ? AND p.tanggal <= ?
+             WHERE {$grafikWhere}
              GROUP BY p.jenis_bbm"
         );
-        $stmt->execute([$dariDate->format('Y-m-d'), $sampaiDate->format('Y-m-d')]);
+        $stmt->execute($grafikParams);
 
         $byJenis = [];
         foreach ($stmt->fetchAll() as $row) {
