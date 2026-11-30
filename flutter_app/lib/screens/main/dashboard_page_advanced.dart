@@ -45,11 +45,19 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
   /// Hanya untuk pemuatan awal (spinner layar penuh).
   bool _isLoading = true;
 
-  /// Ringkasan (angka) berasal dari SERVER untuk semua driver. Daftar riwayat
-  /// terakhir hanya milik user yang login (scope 'mine').
+  /// Grafik (dan kartu ringkasan, yang hanya tampil untuk admin & petugas):
+  /// admin & petugas melihat semua user, driver hanya miliknya sendiri (lihat
+  /// [_dataScope]). Daftar riwayat terakhir selalu hanya milik user yang login.
   Map<String, dynamic> _stats = {};
   List<PemakaianBbm> _recent = [];
   int _chartRefresh = 0;
+
+  /// 'mine' untuk driver (dan role yang belum diketahui, supaya aman), null =
+  /// semua user untuk admin & petugas.
+  String? get _dataScope {
+    final role = (context.read<AuthProvider>().user?.role ?? '').toLowerCase();
+    return (role == 'admin' || role == 'petugas') ? null : 'mine';
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -86,24 +94,34 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
   /// Ambil ringkasan dari server. Mengembalikan pesan error, atau null.
   Future<String?> _fetchRingkasan() async {
     try {
-      // Ringkasan (semua driver) dan riwayat milik user dimuat bersamaan.
-      final results = await Future.wait([
-        ApiService().getRingkasanPemakaian(),
+      // Driver tidak melihat kartu ringkasan, jadi ringkasan tidak perlu
+      // diminta. Riwayat milik user dimuat untuk semua role.
+      final role =
+          (context.read<AuthProvider>().user?.role ?? '').toLowerCase();
+      final perluRingkasan = role != 'driver';
+
+      final results = await Future.wait<Response?>([
+        perluRingkasan
+            ? ApiService().getRingkasanPemakaian(scope: _dataScope)
+            : Future<Response?>.value(null),
         ApiService().getPemakaianBbm(scope: 'mine', page: 1, perPage: 6),
       ]);
-      final d = Map<String, dynamic>.from(results[0].data['data'] as Map);
-      final riwayatSaya = (results[1].data['data'] as List?) ?? const [];
+      final riwayatSaya = (results[1]?.data['data'] as List?) ?? const [];
 
-      _stats = {
-        'todayTotal': asDouble(d['today_total']),
-        'todayLiter': asDouble(d['today_liter']),
-        'todayCount': asDouble(d['today_count']).toInt(),
-        'monthTotal': asDouble(d['month_total']),
-        'monthLiter': asDouble(d['month_liter']),
-        'monthCount': asDouble(d['month_count']).toInt(),
-        'percentageChange': asDouble(d['percentage_change']),
-        'totalVehicles': asDouble(d['total_vehicles']).toInt(),
-      };
+      final ringkasan = results[0];
+      if (ringkasan != null) {
+        final d = Map<String, dynamic>.from(ringkasan.data['data'] as Map);
+        _stats = {
+          'todayTotal': asDouble(d['today_total']),
+          'todayLiter': asDouble(d['today_liter']),
+          'todayCount': asDouble(d['today_count']).toInt(),
+          'monthTotal': asDouble(d['month_total']),
+          'monthLiter': asDouble(d['month_liter']),
+          'monthCount': asDouble(d['month_count']).toInt(),
+          'percentageChange': asDouble(d['percentage_change']),
+          'totalVehicles': asDouble(d['total_vehicles']).toInt(),
+        };
+      }
       _recent = riwayatSaya
           .map(
             (e) => PemakaianBbm.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -268,7 +286,9 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
                     ),
                     const SizedBox(height: AppTokens.space2),
                     Text(
-                      'Pemakaian BBM seluruh driver',
+                      _dataScope == 'mine'
+                          ? 'Pemakaian BBM Anda'
+                          : 'Pemakaian BBM seluruh driver',
                       style: GoogleFonts.poppins(
                         fontSize: AppTokens.fontCaption,
                         fontWeight: FontWeight.w400,
@@ -444,7 +464,10 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
   Widget _buildChartSection() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppTokens.space20),
-      child: AdvancedChartWidget(refreshSignal: _chartRefresh),
+      child: AdvancedChartWidget(
+        refreshSignal: _chartRefresh,
+        scope: _dataScope,
+      ),
     );
   }
 
@@ -520,22 +543,17 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
           if (recentTransactions.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space20,
-                vertical: AppTokens.space24,
-              ),
+              padding: const EdgeInsets.all(AppTokens.space24),
               decoration: BoxDecoration(
                 color: AppTokens.surface,
                 borderRadius: BorderRadius.circular(AppTokens.radiusLg),
                 border: Border.all(color: AppTokens.border, width: 1),
               ),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const Icon(
                     Icons.inbox_outlined,
-                    size: 48,
+                    size: AppTokens.minTapTarget,
                     color: AppTokens.border,
                   ),
                   const SizedBox(height: AppTokens.space12),
@@ -548,7 +566,7 @@ class _DashboardPageAdvancedState extends State<DashboardPageAdvanced>
                       color: AppTokens.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: AppTokens.space4),
+                  const SizedBox(height: AppTokens.space12),
                   Text(
                     'Mulai dengan catat BBM untuk melihat riwayat',
                     textAlign: TextAlign.center,

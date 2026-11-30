@@ -17,11 +17,16 @@ class AdvancedChartWidget extends StatefulWidget {
   final JenisBbmUsageLoader? loader;
   final DateTimeRange? initialDateRange;
 
+  /// Cakupan data: 'mine' = hanya milik user yang login, kosong (null) =
+  /// semua user. Diisi Dashboard sesuai role.
+  final String? scope;
+
   const AdvancedChartWidget({
     super.key,
     this.refreshSignal = 0,
     this.loader,
     this.initialDateRange,
+    this.scope,
   });
 
   @override
@@ -65,7 +70,8 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
   @override
   void didUpdateWidget(covariant AdvancedChartWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshSignal != widget.refreshSignal) {
+    if (oldWidget.refreshSignal != widget.refreshSignal ||
+        oldWidget.scope != widget.scope) {
       _load();
     }
   }
@@ -85,6 +91,7 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
     final res = await ApiService().getGrafikJenisBbm(
       dari: dari,
       sampai: sampai,
+      scope: widget.scope,
     );
     final data = Map<String, dynamic>.from(
       (res.data['data'] as Map?) ?? const {},
@@ -256,7 +263,7 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
               ),
               const SizedBox(height: AppTokens.space2),
               Text(
-                'Total per jenis BBM • '
+                'Total per jenis BBM ${widget.scope == 'mine' ? 'milik Anda' : 'semua driver'} • '
                 '${_selectedMetric == 'liter' ? 'Liter' : 'Rupiah'}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

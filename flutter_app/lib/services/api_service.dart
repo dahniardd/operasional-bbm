@@ -192,10 +192,12 @@ class ApiService {
   }
 
   /// Total liter & rupiah per jenis BBM pada rentang tanggal tertentu.
-  /// Dihitung server dari seluruh transaksi (semua driver).
+  /// Dihitung server dari seluruh transaksi. [scope]: 'mine' = milik user
+  /// login, 'others' = driver lain, kosong = semua driver.
   Future<Response> getGrafikJenisBbm({
     required DateTime dari,
     required DateTime sampai,
+    String? scope,
   }) {
     return _dio.get(
       '/pemakaian_bbm.php',
@@ -203,6 +205,7 @@ class ApiService {
         'action': 'grafik_jenis',
         'dari': formatTanggalIso(dari),
         'sampai': formatTanggalIso(sampai),
+        if (scope != null && scope.isNotEmpty) 'scope': scope,
       },
     );
   }
